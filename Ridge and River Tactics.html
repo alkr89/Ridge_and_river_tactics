@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ridge and River Tactics</title>
+<meta name="claude:search" content="A small turn-based strategy game on a tile grid with five worlds of six levels each, including mages, teleport gates, fire vents and watchtowers. You command knights, archers and scouts against a computer opponent by tapping on a map with forests, rivers and mountains. It resembles classic tactics games.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f1eee4;--ink:#23281f;--card:#fffdf6;--line:#cfc8b4;--grass:#b9cf8a;--forest:#6f9a5b;--water:#6fa8c9;--rock:#98928a;--me:#2457a6;--foe:#b0362f;--hi:#ffe36b;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#171a15;--ink:#e9e6da;--card:#23271f;--line:#424839;--grass:#66804a;--forest:#3d6137;--water:#2f5f7e;--rock:#5c5852;--me:#3f7ad0;--foe:#cc4a41;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+main{max-width:430px;margin:0 auto;padding:10px}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px}
+button:disabled{opacity:.4}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:18px;margin:0}
+#worlds{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:8px;font-size:12px}
+#worlds button{padding:4px;line-height:1.2}#worlds button.cur{background:var(--ink);color:var(--bg)}
+#levels{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:10px 0}
+#levels button{padding:6px 0}
+#levels button.cur{background:var(--ink);color:var(--bg)}
+#goal{margin:0 0 8px;min-height:42px}
+</style>
+<header><h1>Ridge &amp; River</h1><button id="help">How to play</button></header>
+<nav id="worlds"></nav>
+<nav id="levels"></nav>
+<p id="goal"></p>
+<style>
+#board{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;width:min(100%,calc((100vh - 290px)*.75));min-width:264px;margin:0 auto}
+.t{aspect-ratio:1;position:relative;border:0;border-radius:6px;padding:0;min-height:0;background:var(--grass)}
+.t.f{background:var(--forest)}.t.w{background:var(--water)}.t.m{background:var(--rock)}
+.t.v{background:#7a4636}.t.v.hot{background:#d9481c}.t.g1{background:#2b8ca3}.t.g2{background:#7d4fa8}.t.o{background:#d0a458}
+.t.o .u{inset:14%;box-shadow:0 0 0 3px #4a3618}
+.t svg{position:absolute;inset:0;width:100%;height:100%}
+.t.move::after{content:"";position:absolute;inset:32%;border-radius:50%;background:var(--hi);opacity:.85}
+.t.sel{outline:3px solid var(--hi);outline-offset:-3px}
+.t.hit{outline:3px dashed var(--hi);outline-offset:-3px}
+.u{position:absolute;inset:9%;border-radius:50%;background:var(--me);border:2px solid #fff}
+.u.e{background:var(--foe);border-radius:24%}
+.u.done{filter:grayscale(.7) brightness(.75)}
+.hp,.dmg{position:absolute;font:700 11px/1 system-ui;padding:2px 3px;border-radius:5px;z-index:1}
+.hp{right:0;bottom:0;background:#111;color:#fff}
+.dmg{left:0;top:0;background:var(--hi);color:#111}
+
+.t.w::before,.t.w::after{content:"";position:absolute;inset:0;border-radius:6px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='12'%3E%3Cpath d='M0 6q6-4 12 0t12 0' fill='none' stroke='white' stroke-width='1.6' opacity='.55'/%3E%3C/svg%3E") repeat-x;background-size:24px 12px;background-position:0 22%;animation:wave 2.4s linear infinite;animation-delay:var(--d)}
+.t.w::after{background-position:12px 74%;opacity:.7;animation-name:wave2}
+@keyframes wave{to{background-position:24px 22%}}@keyframes wave2{to{background-position:-12px 74%}}
+.flame{animation:flick 1.2s ease-in-out infinite alternate;animation-delay:var(--d);transform-origin:50% 85%}
+@keyframes flick{to{transform:scale(.86,1.08)}}
+.fx{position:fixed;pointer-events:none;z-index:4}.fx svg{width:100%;height:100%;overflow:visible}
+</style>
+<div id="board"></div>
+<style>
+#info{min-height:42px;margin:8px 0;text-align:center}
+.bar{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px}
+#end{background:var(--me);color:#fff;border-color:var(--me)}
+</style>
+<p id="info" aria-live="polite"></p>
+<div class="bar"><button id="undo">Undo move</button><button id="restart">Restart</button><button id="end">End turn</button></div>
+<style>
+#modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;padding:20px;z-index:5}
+#modal[hidden]{display:none}
+#box{background:var(--card);border-radius:16px;padding:18px;max-width:340px;max-height:85vh;overflow:auto}
+#box h2{margin:0 0 8px;font-size:20px}
+#box button{width:100%;margin-top:8px}
+</style>
+<div id="modal" hidden><div id="box"></div></div>
+</main>
+<script>
+const TYPES={k:{name:'Knight',hp:12,atk:5,move:2,min:1,max:1},a:{name:'Archer',hp:7,atk:4,move:2,min:2,max:2},s:{name:'Scout',hp:8,atk:3,move:4,min:1,max:1},g:{name:'Mage',hp:8,atk:4,move:2,min:1,max:2},b:{name:'Warlord',hp:20,atk:6,move:2,min:1,max:1}};
+// capitals are yours, small letters are enemies; f forest, w water, m mountain, v fire vent, 1/2 gate pairs, o watchtower
+const LEVELS=[
+{name:'First clash',tip:'Defeat both enemy scouts. Attack first: defenders only strike back at half strength.',map:['......','..s.s.','......','.f..f.','......','......','.K..K.','......']},
+{name:'The woods',tip:'Units in forest take 2 less damage. Archers shoot from exactly 2 tiles away.',map:['..a...','.s..s.','......','.ff.f.','..ff..','......','.K.A.K','......']},
+{name:'River crossing',tip:'Only two bridges. Hold one and make them come to you.',map:['.a..a.','..k...','......','ww.ww.','......','.f..f.','.KAAK.','...S..']},
+{name:'Mountain pass',tip:'Mountains block movement. Arrows fly over them.',map:['.s.a..','..k...','mm..mm','m.f..m','......','mm..mm','.AKKA.','..SS..']},
+{name:'The ambush',tip:'Enemies on both sides. Deal with one group first.',map:['s....s','.a..a.','f....f','..KK..','..AA..','f.S..f','.k..k.','......']},
+{name:'The Warlord',tip:'The Warlord is tough. Surround him and finish his guards.',map:['..aba.','.k..k.','..ff..','ww..ww','f....f','..ff..','.KAAK.','.SKKS.']},
+{name:'Three fords',tip:'Enemies here have +2 health and +1 attack. Hold a ford.',map:['a.s.s.a','..k.k..','.......','.......','w.www.w','..f.f..','.......','.......','.KAKAK.','..S.S..']},
+{name:'The fortress',tip:'Their archers hide behind the walls.',map:['.a.a.a.','..fkf..','mm.k.mm','.......','...f...','.s.s.s.','.......','.f...f.','.KKAKK.','..SAS..']},
+{name:'The lake',tip:'Two ways around the water. Splitting up is risky.',map:['.a...a.','..kkk..','.......','..www..','.wwwww.','.wwwww.','..www..','.......','.KAKAK.','..S.S..']},
+{name:'Open fields',tip:'Keep your units together as you advance.',map:['..a.a..','ks.k.s.','.......','.ff.ff.','.......','...f...','.......','.f...f.','.K.K.K.','..A.A..']},
+{name:'Crossfire',tip:'You start in the middle. Break out on one side.',map:['a.s...a','.k...k.','.......','..f.f..','..KAK..','..SAS..','..fKf..','.......','.....k.','......a']},
+{name:'Twin Warlords',tip:'Two Warlords. Never let both reach you at once.',map:['.ab.ba.','.k...k.','s.....s','..f.f..','mm...mm','.......','..f.f..','.......','.KKAKK.','.SAKAS.']},
+{name:'Split island',tip:'Only gates of the same color lead across. Enemies have +4 health, +1 attack.',map:['.a.aa.a.','..kkkk..','.s.kk.s.','1......2','wwwwwwww','wwwwwwww','wwwwwwww','1......2','..f..f..','.KAKKAK.','..SAAS..']},
+{name:'Fire vents',tip:'Vents erupt at the end of every second turn: 4 damage. Lure enemies onto them.',map:['.a....a.','..k.kk..','........','.f....f.','..vvvv..','........','..vvvv..','.f....f.','........','.KAKKAK.','..S..S..']},
+{name:'The gates',tip:'Gates of the same color are 1 step apart.',map:['..a.aa..','ks.kk.sk','1......2','mmm..mmm','........','...ff...','........','mmm..mmm','2......1','.KAKKAK.','...SS...']},
+{name:'Ring of fire',tip:'The Warlord waits inside a ring of vents. Time your attack.',map:['a......a','.sk..ks.','..vvvv..','..vkkv..','..vbav..','..vv.v..','........','.f....f.','........','.KAKKAK.','.SKAAKS.']},
+{name:'Ambush gates',tip:'Enemies can use the gates too. Watch your back.',map:['.aabbaa.','.kk..kk.','1.ssss.2','mm.mm.mm','..v..v..','........','..f..f..','mm.mm.mm','1.KAAK.2','.SKKKKS.','..AssA..']},
+{name:'Heart of fire',tip:'The final battle: four Warlords. Use vents, gates and forests.',map:['.ab..ba.','..kbbk..','1.a..a.2','..vvvv..','mm....mm','s..ff..s','mm....mm','..vvvv..','2.KKKK.1','.KAAAAK.','.SSKKSS.']},
+{name:'The apprentice',tip:'New: the Mage. His spell also does 2 damage to enemies next to the target.',map:['.a.....a.','..kkkkk..','.........','..f...f..','.........','....f....','.........','.f.....f.','.........','..KKKKK..','..AGAGA..','.........']},
+{name:'Enemy sorcerers',tip:'Enemy Mages too. Do not stand shoulder to shoulder.',map:['.g..a..g.','..kkkkk..','s.......s','.........','mm..f..mm','.........','..f...f..','.........','mm.....mm','..KKKKK..','.AGAKAGA.','...S.S...']},
+{name:'Marshland',tip:'Narrow dry paths. Spells love crowded paths.',map:['a.g.a.g.a','.kkk.kkk.','.........','ww.www.ww','ww.www.ww','.........','..f.f.f..','ww.www.ww','.........','.KKKKKKK.','.AGA.AGA.','..S...S..']},
+{name:'The circle',tip:'Surrounded from the start. Break out quickly.',map:['a..s.s..a','.g.....g.','.k.....k.','...f.f...','..KKKKK..','..AGSGA..','..SAKAS..','..KKKKK..','...f.f...','.k.....k.','.g..b..g.','a.......a']},
+{name:'Vents and spells',tip:'Vents return. Push your foes together.',map:['.ag.b.ga.','..kkkkk..','s.......s','.f.....f.','..vvvvv..','.........','1..mmm..2','.........','..vvvvv..','2KKKKKKK1','.AGAKAGA.','.S.S.S.S.']},
+{name:'The archmages',tip:'Three Warlords and their Mages.',map:['.agabaga.','..kkbkk..','.kk.b.kk.','..f...f..','mm.vvv.mm','1.......2','s..fff..s','2.......1','mm.....mm','.KKKKKKK.','KAGAGAGAK','.SSKKKSS.']},
+{name:'The watchtowers',tip:'New: towers give +2 attack, and +1 range to Archers and Mages.',map:['.a..g..a..','..kkkkkk..','..........','..o....o..','..........','....ff....','..........','..........','..o....o..','..........','..KKKKKK..','..AGAAGA..','..........']},
+{name:'Hold the line',tip:'Take the middle towers first.',map:['.ag....ga.','.kkkkkkkk.','s........s','..........','mm..ff..mm','..o....o..','....oo....','..o....o..','mm..ff..mm','..........','.KKKKKKKK.','.AGAGGAGA.','...S..S...']},
+{name:'The moat',tip:'Their towers guard the bridges.',map:['.a.g..g.a.','..kkbbkk..','..........','..o....o..','ww.wwww.ww','ww.wwww.ww','..........','..o....o..','..........','s..f..f..s','.KKKKKKKK.','.AGAGGAGA.','..SS..SS..']},
+{name:'Gatekeepers',tip:'Gates lead straight to their back line.',map:['a.g.aa.g.a','1.kkbbkk.2','..kk..kk..','..........','mmm.mm.mmm','...o..o...','..vvvvvv..','...o..o...','mmm.mm.mmm','..........','2.KKKKKK.1','.KAGAAGAK.','.SSKKKKSS.']},
+{name:'Fire towers',tip:'Every tower is next to fire.',map:['.agab.bga.','..kkkkkk..','.kk.bb.kk.','..........','.vov..vov.','..v....v..','....ff....','..v....v..','.vov..vov.','..........','.KKKKKKKK.','KAGAGGAGAK','.SSKKKKSS.']},
+{name:'The last stand',tip:'The greatest army of all.',map:['agagbbgaga','.kkkbbkkk.','1.kk..kk.2','s..o..o..s','..vv..vv..','mm..oo..mm','...ffff...','mm..oo..mm','..vv..vv..','2..o..o..1','KKKKKKKKKK','AGAGAAGAGA','SSKKKKKKSS']}];
+const WORLDS=['Ridge','Lakes','Embers','Arcane','Towers'];let W=6,H=8,turn=1;const $=id=>document.getElementById(id);
+let level=0,done=[],units=[],terrain=[],sel=null,undo=null,over=false,busy=false,msg='',run=0;
+try{done=JSON.parse(localStorage.getItem('rr-done'))||[]}catch(e){}
+// enemy bonus per world: [health, attack]
+const BONUS=[[0,0],[2,1],[4,1],[4,1],[5,2]];
+const info=u=>`${u.hp}/${u.max} health, attack ${u.atk}, move ${TYPES[u.type].move}, range ${TYPES[u.type].max}.`;
+const at=i=>units.find(u=>u.pos===i);
+const dist=(a,b)=>Math.abs(a%W-b%W)+Math.abs((a/W|0)-(b/W|0));
+const twin=i=>'12'.includes(terrain[i])?terrain.findIndex((c,j)=>j!==i&&c===terrain[i]):-1;
+const near=i=>[i-W,i+W,i%W?i-1:-1,i%W<W-1?i+1:-1,twin(i)].filter(n=>n>=0&&n<W*H);
+const erupting=()=>turn%2===0;
+const open=i=>terrain[i]!=='w'&&terrain[i]!=='m';
+function reach(u){const seen={[u.pos]:0},q=[u.pos];while(q.length){const c=q.shift();for(const n of near(c)){const o=at(n);if(n in seen||!open(n)||(o&&o.foe!==u.foe)||seen[c]>=TYPES[u.type].move)continue;seen[n]=seen[c]+1;q.push(n)}}return Object.keys(seen).map(Number).filter(i=>!at(i)||at(i)===u)}
+const tower=i=>terrain[i]==='o';
+const inRange=(u,from,to)=>{const d=dist(from,to),t=TYPES[u.type];return d>=t.min&&d<=t.max+(tower(from)&&t.max>1?1:0)};
+const damage=(a,d,pos=d.pos,from=a.pos)=>Math.max(1,a.atk+(tower(from)?2:0)-(terrain[pos]==='f'?2:0));
+let fx=[];
+// shortest walking path, same rules as reach()
+function path(u,to){const prev={[u.pos]:null},q=[u.pos];while(q.length){const c=q.shift();for(const n of near(c)){const o=at(n);if(n in prev||!open(n)||(o&&o.foe!==u.foe))continue;prev[n]=c;q.push(n)}}const p=[];for(let c=to;c!=null&&c in prev;c=prev[c])p.unshift(c);return p.length?p:[u.pos,to]}
+const walk=(u,to)=>{if(to!==u.pos){fx.push({k:'move',path:path(u,to)});u.pos=to}};
+const splashed=(a,d)=>a.type==='g'?units.filter(u=>u!==d&&u.foe===d.foe&&dist(u.pos,d.pos)===1):[];
+function attack(a,d){const near2=splashed(a,d);d.hp-=damage(a,d);let t=`${TYPES[a.type].name} hits ${TYPES[d.type].name} for ${damage(a,d)}.`;
+ near2.forEach(u=>u.hp-=2);fx.push({k:'hit',type:a.type,a:a.pos,d:d.pos,dmg:damage(a,d),hp:d.hp,splash:near2.map(u=>({pos:u.pos,hp:u.hp}))});if(near2.length)t+=` The spell burns ${near2.length} more.`;
+ if(d.hp>0&&inRange(d,d.pos,a.pos)){const back=Math.ceil(damage(d,a)/2);a.hp-=back;fx.push({k:'hit',type:d.type,a:d.pos,d:a.pos,dmg:back,hp:a.hp,splash:[]});t+=` Strikes back for ${back}.`}
+ units=units.filter(u=>u.hp>0);return t}
+function load(n){run++;level=n;turn=1;W=LEVELS[n].map[0].length;H=LEVELS[n].map.length;terrain=[];sel=undo=null;over=busy=false;units=[];fx=[];document.querySelectorAll?.('.fx').forEach(e=>e.remove());
+ LEVELS[n].map.join('').split('').forEach((c,i)=>{const type=c.toLowerCase();if(TYPES[type]){const foe=c===type,[h,a]=foe?BONUS[n/6|0]:[0,0],max=TYPES[type].hp+h;units.push({type,pos:i,hp:max,max,atk:TYPES[type].atk+a,foe,moved:false,acted:false});terrain[i]='.'}else terrain[i]=c});
+ msg='Tap one of your blue units.';render()}
+function check(){if(over)return true;const me=units.some(u=>!u.foe),them=units.some(u=>u.foe);if(me&&them)return false;over=true;sel=undo=null;
+ if(me){if(!done.includes(level))done.push(level);try{localStorage.setItem('rr-done',JSON.stringify(done))}catch(e){}
+  const last=level===LEVELS.length-1;
+  show(last?'You conquered all five worlds!':level%6===5?`World ${(level/6|0)+1} complete!`:'Victory!',`Units left: ${units.length}.`,last?'Play again from the start':level%6===5?'Enter the next world':'Next level',()=>load(last?0:level+1))}
+ else show('Defeat','Try a different approach.','Retry level',()=>load(level));
+ return true}
+async function tap(i){if(over||busy)return;const u=at(i);
+ if(sel&&u&&u.foe&&!sel.acted&&inRange(sel,sel.pos,i)){msg=attack(sel,u);sel.acted=true;sel=undo=null}
+ else if(u&&!u.foe){if(u.acted){sel=null;msg='That unit has finished this turn.'}else{sel=u;const t=TYPES[u.type];msg=`${t.name}: ${info(u)}`}}
+ else if(u){const t=TYPES[u.type];sel=null;msg=`Enemy ${t.name}: ${info(u)}`}
+ else if(sel&&!sel.moved&&reach(sel).includes(i)){undo={u:sel,pos:sel.pos};walk(sel,i);sel.moved=true;
+  if(units.some(e=>e.foe&&inRange(sel,i,e.pos)))msg='Tap a marked enemy to attack, or pick another unit.';else msg='Moved.'}
+ else sel=null;
+ if(fx.length){const mine=run;busy=true;await play();if(mine!==run)return;busy=false}
+ render();check()}
+function enemyStep(e){const mine=units.filter(u=>!u.foe);if(!mine.length)return'';let best=null;
+ for(const p of reach(e))for(const t of mine)if(inRange(e,p,t.pos)){const d=damage(e,t,t.pos,p),back=inRange(t,t.pos,p)?Math.ceil(damage(t,e,p)/2):0;
+  const score=d*2+splashed(e,t).length*4+(d>=t.hp?30:0)-back+(terrain[p]==='f'?3:0)-(erupting()&&terrain[p]==='v'?9:0)-t.hp*.2;if(!best||score>best.score)best={p,t,score}}
+ if(best){walk(e,best.p);return attack(e,best.t)}
+ // walk toward the closest spot from which a target can be hit
+ const from={},q=[];const free=i=>open(i)&&!(at(i)&&!at(i).foe);for(let i=0;i<W*H;i++)if(free(i)&&mine.some(t=>inRange(e,i,t.pos))){from[i]=0;q.push(i)}
+ while(q.length){const c=q.shift();for(const n of near(c))if(!(n in from)&&free(n)){from[n]=from[c]+1;q.push(n)}}
+ // early levels: distant enemies wait for you
+ if(level<3&&!mine.some(t=>dist(t.pos,e.pos)<=5)&&e.hp===e.max)return'';
+ const cost=i=>(from[i]??99)+(erupting()&&terrain[i]==='v'?3:0);
+ walk(e,reach(e).sort((a,b)=>cost(a)-cost(b))[0]);return''}
+function erupt(){let t='';if(erupting()){const hit=units.filter(u=>terrain[u.pos]==='v');hit.forEach(u=>u.hp-=4);if(terrain.includes('v'))fx.push({k:'erupt',hits:hit.map(u=>({pos:u.pos,hp:u.hp}))});units=units.filter(u=>u.hp>0);if(hit.length)t=` Fire vents burn ${hit.length} unit${hit.length>1?'s':''}.`}turn++;return t}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function endTurn(){if(over||busy)return;busy=true;sel=undo=null;const mine=run;
+ units.filter(u=>!u.foe&&!u.moved&&!u.acted).forEach(u=>u.hp=Math.min(u.max,u.hp+2));
+ msg='Enemy turn…';render();
+ await wait(250);for(const e of units.filter(u=>u.foe)){if(mine!==run)return;if(!units.includes(e))continue;const t=enemyStep(e);if(t)msg=t;if(!fx.length)continue;$('info').textContent=msg;await play();if(mine!==run)return;render();if(check()){busy=false;return}await wait(60)}
+ msg+=erupt();await play();if(mine!==run)return;if(check()){busy=false;render();return}
+ units.forEach(u=>u.moved=u.acted=false);busy=false;msg+=' Your turn.';render()}
+const ICON={k:'<path d="M27 13l-12 1-1 4 4 4 12-12zM15 22l-4 4 3 3 4-4M13 21l6 6" />',a:'<path d="M15 9c14 3 14 19 0 22M15 9v22M9 20h21M26 16l4 4-4 4"/>',s:'<path d="M22 8l-10 14h7l-2 10 11-15h-8z"/>',g:'<path d="M12 31l12-16M27 6l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/>',b:'<path d="M10 27l-1-14 6 6 5-10 5 10 6-6-1 14z"/>'};
+function render(){const moves=sel&&!sel.moved&&!sel.acted?reach(sel):[];
+ const b=$('board');if(b.style){b.style.gridTemplateColumns=`repeat(${W},1fr)`;b.style.width=`min(100%,calc((100vh - 340px)*${W/H}))`;b.style.minWidth=`min(100%,${W*42}px)`}
+ b.innerHTML=terrain.map((c,i)=>{const u=at(i);let cls='t '+(c==='.'?'':c),s='',label={'.':'grass',f:'forest',w:'water',m:'mountain',v:'fire vent',1:'blue gate',2:'purple gate',o:'watchtower'}[c];
+  if('12'.includes(c))cls='t g'+c;
+  if(c==='f'&&!u)s='<svg viewBox="0 0 40 40" fill="#1e3d1c" opacity=".55"><path d="M13 8l8 18H5zM28 14l8 18H20z"/></svg>';
+  if(c==='m')s='<svg viewBox="0 0 40 40" fill="#000" opacity=".3"><path d="M2 33L16 9l7 12 4-6 11 18z"/></svg>';
+  if('12'.includes(c)&&!u)s=`<svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3"><ellipse cx="20" cy="20" rx="10" ry="14"/><ellipse cx="20" cy="20" rx="4" ry="7"/></svg>`;
+  if(c==='o'&&!u)s='<svg viewBox="0 0 40 40" fill="#4a3618"><path d="M11 34l2-18h-3V7h5v4h3V7h4v4h3V7h5v9h-3l2 18z"/></svg>';
+  if(c==='v'){if(erupting())cls+=' hot';if(!u)s='<svg class="flame" viewBox="0 0 40 40" fill="#ffcf3f"><path d="M20 7c2 8 11 10 9 19-2 9-17 10-18 0 0-5 3-7 5-10 0 4 2 5 4 5 2-4 1-9 0-14z"/></svg>'}
+  if(u){label=(u.foe?'enemy ':'your ')+TYPES[u.type].name+', health '+u.hp;
+   s=`<span class="u ${u.foe?'e':''} ${u.acted?'done':''}"><svg viewBox="0 0 40 40" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${ICON[u.type]}</svg></span><span class="hp">${u.hp}</span>`;
+   if(sel===u)cls+=' sel';
+   if(u.foe&&sel&&!sel.acted&&inRange(sel,sel.pos,i)){cls+=' hit';s+=`<span class="dmg">-${damage(sel,u)}</span>`}}
+  if(moves.includes(i)&&!u)cls+=' move';
+  const beat=c==='w'||c==='v'?` style="--d:-${Math.round((performance.now()+i*170)%2400)}ms"`:'';
+  return`<button${beat} class="${cls}" data-i="${i}" aria-label="${label}">${s}</button>`}).join('');
+ const world=level/6|0;
+ $('worlds').innerHTML=WORLDS.map((n,i)=>`<button data-w="${i}" class="${i===world?'cur':''}" ${i>0&&!done.includes(i*6-1)?'disabled':''}>World ${i+1}<br><small>${n}</small></button>`).join('');
+ $('levels').innerHTML=LEVELS.slice(world*6,world*6+6).map((l,k)=>{const i=world*6+k;return `<button data-l="${i}" class="${i===level?'cur':''}" ${i>0&&!done.includes(i-1)?'disabled':''} aria-label="Level ${k+1}">${done.includes(i)?'✓':k+1}</button>`}).join('');
+ $('goal').innerHTML=`<b>${level%6+1}. ${LEVELS[level].name}.</b> ${LEVELS[level].tip}`;
+ $('info').textContent=msg+(erupting()&&terrain.includes('v')&&!over?' 🔥 Vents erupt after this turn!':'');$('undo').disabled=busy||!undo||undo.u.acted;$('end').disabled=busy||over}
+// ---- animations: they play on the old picture, render() then draws the result ----
+const still=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const tile=i=>$('board').children[i];
+const box=i=>{const r=tile(i).getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2,s:r.width}};
+const run_=(el,frames,o)=>el.animate(frames,typeof o==='number'?{duration:o}:o).finished.catch(()=>{});
+function spawn(x,y,w,html){const e=document.createElement('div');e.className='fx';e.style.cssText=`left:${x-w/2}px;top:${y-w/2}px;width:${w}px;height:${w}px`;e.innerHTML=html;document.body.appendChild(e);return e}
+const pic=b=>`<svg viewBox="-20 -20 40 40">${b}</svg>`;
+const SWORD=pic('<path d="M-2 6V-15l2-4 2 4V6z" fill="#eef2f6" stroke="#333"/><path d="M-8 6h16v3h-16zM-2 9h4v8h-4z" fill="#d9a520" stroke="#333"/>');
+const AXE=pic('<path d="M-2 17v-34h4v34z" fill="#7a5230" stroke="#222"/><path d="M2-16c12-2 17 6 14 16-3-6-8-8-14-7zM-2-16c-9 0-13 5-11 12 3-4 6-5 11-4z" fill="#cfd6dd" stroke="#222"/>');
+const ARROW=pic('<path d="M-17 0H12" stroke="#4a3018" stroke-width="3"/><path d="M19 0L9-6v12z" fill="#eee" stroke="#222"/><path d="M-19-6l7 6-7 6h7l6-6-6-6z" fill="#fff" stroke="#222"/>');
+const ORB=pic('<circle r="14" fill="#b46bff" opacity=".5"/><circle r="8" fill="#e9d2ff"/><circle r="3" fill="#fff"/>');
+function number(i,n){const b=box(i),e=spawn(b.x,b.y,b.s,`<b style="display:block;text-align:center;font:800 18px/${b.s}px system-ui;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #c00">-${n}</b>`);
+ run_(e,[{transform:'none',opacity:1},{transform:`translateY(${-b.s*.6}px)`,opacity:1,offset:.7},{transform:`translateY(${-b.s*.8}px)`,opacity:0}],650).then(()=>e.remove())}
+function hurt(i,hp,n){const t=tile(i),u=t.querySelector('.u'),l=t.querySelector('.hp');number(i,n);if(!u)return;if(l)l.textContent=Math.max(0,hp);
+ const shake=run_(u,[{transform:'none'},{transform:'translateX(-4px)',filter:'brightness(2)'},{transform:'translateX(4px)'},{transform:'none'}],200);
+ if(hp<=0)shake.then(()=>{l?.remove();run_(u,[{transform:'none',opacity:1},{transform:'scale(.2) rotate(120deg)',opacity:0}],{duration:260,fill:'forwards'})})}
+async function move(p){const from=tile(p[0]),parts=[...from.querySelectorAll('.u,.hp')],a=box(p[0]);if(!parts.length)return;
+ const frames=p.map(i=>{const b=box(i);return{transform:`translate(${b.x-a.x}px,${b.y-a.y}px)`}});
+ parts.forEach(e=>e.style.zIndex=3);await Promise.all(parts.map(e=>run_(e,frames,{duration:Math.min(450,110*(p.length-1)),fill:'forwards'})));
+ const to=tile(p[p.length-1]);parts.forEach(e=>{e.getAnimations().forEach(x=>x.cancel());e.style.zIndex='';to.appendChild(e)})}
+async function strike(f){const a=box(f.a),d=box(f.d),dx=d.x-a.x,dy=d.y-a.y,angle=Math.atan2(dy,dx)*180/Math.PI,u=tile(f.a).querySelector('.u');
+ if(f.type==='a'||f.type==='g'){const e=spawn(a.x,a.y,a.s*.9,f.type==='a'?ARROW:ORB),r=f.type==='a'?angle:0;
+  await run_(e,[{transform:`translate(0,0) rotate(${r}deg)`},{transform:`translate(${dx/2}px,${dy/2-a.s*.35}px) rotate(${r}deg)`},{transform:`translate(${dx}px,${dy}px) rotate(${r}deg)`}],{duration:300,fill:'forwards'});e.remove();
+  if(f.type==='g')for(const i of[f.d,...f.splash.map(x=>x.pos)]){const b=box(i),w=spawn(b.x,b.y,b.s,pic('<circle r="17" fill="#b46bff" opacity=".55" stroke="#f0dcff" stroke-width="3"/>'));run_(w,[{transform:'scale(.2)',opacity:1},{transform:'scale(1.3)',opacity:0}],380).then(()=>w.remove())}}
+ else{if(u)run_(u,[{transform:'none'},{transform:`translate(${dx*.3}px,${dy*.3}px)`},{transform:'none'}],280);
+  if(f.type==='s'){const e=spawn(d.x,d.y,d.s,pic('<path d="M-14-14L14 14M14-14L-14 14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="40 40"/>'));
+   await run_(e.querySelector('path'),[{strokeDashoffset:40},{strokeDashoffset:0}],{duration:240,fill:'forwards'});e.remove()}
+  else{const e=spawn(d.x,d.y,d.s*(f.type==='b'?1.35:1.05),f.type==='b'?AXE:SWORD),side=dx<0?-1:1;e.style.transformOrigin='50% 85%';
+   await run_(e,[{transform:`rotate(${-80*side}deg)`},{transform:`rotate(${-95*side}deg)`,offset:.25},{transform:`rotate(${70*side}deg)`}],{duration:340,easing:'ease-in',fill:'forwards'});e.remove()}}
+ hurt(f.d,f.hp,f.dmg);f.splash.forEach(x=>hurt(x.pos,x.hp,2));await wait(230)}
+async function eruption(f){const all=terrain.map((c,i)=>c==='v'?i:-1).filter(i=>i>=0),jobs=[];
+ for(const i of all){const b=box(i);const e=spawn(b.x,b.y,b.s,pic('<path d="M0-22c3 12 17 14 13 29-3 13-23 13-26 0-2-9 5-12 6-17 1 5 3 6 5 6 3-6 0-11 2-18z" fill="#ff6a00"/><path d="M0-6c2 6 9 8 6 16-2 7-11 7-13 0-1-6 5-8 7-16z" fill="#ffe36b"/>'));
+  e.style.transformOrigin='50% 100%';jobs.push(run_(e,[{transform:'scale(.3)',opacity:0},{transform:'scale(1.25,1.6)',opacity:1,offset:.35},{transform:'scale(1,1.2)',opacity:1,offset:.7},{transform:'scale(1.4,1.9)',opacity:0}],900).then(()=>e.remove()));
+  for(let k=0;k<4;k++){const m=spawn(b.x,b.y,7,'<div style="width:100%;height:100%;border-radius:50%;background:#ffb020"></div>');jobs.push(run_(m,[{transform:'none',opacity:1},{transform:`translate(${(Math.random()-.5)*b.s*1.6}px,${-b.s*(.6+Math.random())}px)`,opacity:0}],{duration:600+Math.random()*300}).then(()=>m.remove()))}}
+ await wait(280);f.hits.forEach(h=>hurt(h.pos,h.hp,4));await Promise.all(jobs);await wait(150)}
+async function play(){const events=fx.splice(0),mine=run;if(still()||!$('board').children?.length)return;
+ $('board').querySelectorAll('.dmg').forEach(e=>e.remove());$('board').querySelectorAll('.t').forEach(e=>e.classList.remove('move','sel','hit'));
+ for(const f of events){if(mine!==run)return;await(f.k==='move'?move(f.path):f.k==='hit'?strike(f):eruption(f))}}
+let next=null;
+function show(title,text,btn,fn){next=fn;$('box').innerHTML=`<h2>${title}</h2><div>${text}</div><button id="ok">${btn}</button>`;$('modal').hidden=false;$('ok').onclick=()=>{$('modal').hidden=true;next&&next()}}
+$('board').onclick=e=>{const t=e.target.closest('[data-i]');if(t)tap(+t.dataset.i)};
+$('worlds').onclick=e=>{const t=e.target.closest('[data-w]');if(t&&!t.disabled)load(+t.dataset.w*6)};
+$('levels').onclick=e=>{const t=e.target.closest('[data-l]');if(t)load(+t.dataset.l)};
+$('undo').onclick=()=>{if(!undo||busy)return;undo.u.pos=undo.pos;undo.u.moved=false;sel=undo.u;undo=null;msg='Move undone.';render()};
+$('restart').onclick=()=>load(level);$('end').onclick=endTurn;
+$('help').onclick=()=>show('How to play','<p>Each turn, every blue unit may <b>move</b> and then <b>attack</b>. Tap a unit, tap a yellow dot to move, then tap a marked enemy. Then press <b>End turn</b>.</p><p><b>Knight</b> (sword): tough, hits hard.<br><b>Archer</b> (bow): shoots 2 tiles away, helpless up close.<br><b>Scout</b> (bolt): fast but light.</p><p>A defender strikes back at half strength if it can reach. Forest reduces damage by 2. A unit that neither moves nor attacks heals 2. No luck involved.</p><p>Enemies are stronger in Worlds 2 and 3. Tap one to see its numbers.</p><p><b>World 3:</b> gates of the same color are 1 step apart. Fire vents burn everyone on them for 4 after every second turn.</p><p><b>World 4:</b> the <b>Mage</b> (star staff) reaches 1 or 2 tiles. His spell also does 2 damage to every enemy next to the target.</p><p><b>World 5:</b> a unit on a <b>watchtower</b> gets +2 attack. Archers and Mages also get +1 range.</p>','Got it',null);
+const first=LEVELS.findIndex((l,i)=>!done.includes(i));load(Math.max(0,first));
+window.claude?.hot?.snapshot?.(()=>({level}));
+const boot=d=>{if(d&&d.level>=0)load(d.level)};
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+</script>
+</body>
+</html>
